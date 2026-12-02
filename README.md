@@ -2,7 +2,8 @@
 
 在瀏覽器裡把一首歌拆成六軌：人聲、吉他、貝斯、鼓、鋼琴、其他，拆好後直接用推桿混音。純靜態網頁，音檔不會上傳。
 
-- 拆軌模型：Meta 的 HT-Demucs 6 軌版（htdemucs_6s），使用 [StemSplitio/htdemucs-6s-onnx](https://huggingface.co/StemSplitio/htdemucs-6s-onnx) 的 fp16 權重版，第一次使用時從 Hugging Face 下載，之後存在瀏覽器快取。
+- 拆軌模型：Meta 的 HT-Demucs 6 軌版（htdemucs_6s），使用 [AudioWeb 的 ONNX 匯出版](https://huggingface.co/Andremi/audioweb-models)（`demucs_htdemucs_6s_s78_fp16w_ca.onnx`，約 55 MB），第一次使用時從 Hugging Face 下載，之後存在瀏覽器快取。
+- 頻譜轉換（STFT／iSTFT）在 `dsp.js` 用 JavaScript 實作，已和 PyTorch 原版比對到浮點誤差等級。
 - 推論引擎：onnxruntime-web 1.29.0（放在 `ort/` 資料夾），在背景 Web Worker 執行；瀏覽器支援 WebGPU 時先用 GPU，失敗自動改用 CPU。
 - `coi-serviceworker.min.js` 讓 GitHub Pages 也能開啟多執行緒（第一次開啟頁面會自動重新整理一次）。
 

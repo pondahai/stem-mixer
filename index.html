@@ -85,7 +85,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-of
     <span id="envInfo"></span>
   </div>
   <div class="bar"><i id="prog"></i></div>
-  <div class="status" id="status">請先選擇一首歌。第一次使用會下載 AI 模型（約數十 MB），之後會留在瀏覽器裡。</div>
+  <div class="status" id="status">請先選擇一首歌。第一次使用會下載 AI 模型（約 55 MB），之後會留在瀏覽器裡。</div>
 </section>
 
 <section class="card" id="mixer">
@@ -105,13 +105,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-of
   </div>
 </section>
 
-<p class="note">拆軌模型：Meta 開源的 HT-Demucs 6 軌版（htdemucs_6s），使用 <a href="https://huggingface.co/StemSplitio/htdemucs-6s-onnx">StemSplitio 轉好的 ONNX 檔</a>，透過 onnxruntime-web 在瀏覽器執行。官方說明鋼琴軌仍有不少串音，屬於實驗性質。快捷鍵：空白鍵播放／暫停。</p>
+<p class="note">拆軌模型：Meta 開源的 HT-Demucs 6 軌版（htdemucs_6s），使用 <a href="https://huggingface.co/Andremi/audioweb-models">AudioWeb 轉好的 ONNX 檔</a>（約 55 MB），透過 onnxruntime-web 在瀏覽器執行。官方說明鋼琴軌仍有不少串音，屬於實驗性質。快捷鍵：空白鍵播放／暫停。</p>
 </main>
 
 <script type="module">
 {
-const MODEL_URL = "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/main/htdemucs_6s_fp16weights.onnx";
-const CACHE = "stem-mixer-models-v1";
+const MODEL_URL = "https://huggingface.co/Andremi/audioweb-models/resolve/main/demucs_htdemucs_6s_s78_fp16w_ca.onnx";
+const CACHE = "stem-mixer-models-v2";
+try { caches.delete("stem-mixer-models-v1"); } catch (e) {}
 const SR = 44100, N = Math.round(7.8 * SR), OVER = Math.floor(N / 4), STRIDE = N - OVER;
 const MODEL_ORDER = ["drums", "bass", "other", "vocals", "guitar", "piano"];
 const SHOW = [
@@ -241,7 +242,7 @@ async function separate() {
     if (cancel) throw new Error("已取消");
     const start = i * STRIDE, end = Math.min(start + N, total), len = end - start;
     x.fill(0); x.set(L.subarray(start, end), 0); x.set(R.subarray(start, end), N);
-    const res = await ask({ type: "run", x, dims: [1, 2, N] }, [x.buffer]);
+    const res = await ask({ type: "run", x }, [x.buffer]);
     const y = res.y; x = res.x;
     if (!checked) { checked = true; for (let k = 0; k < y.length; k += 997) if (!Number.isFinite(y[k])) throw new Error("模型輸出異常"); }
     for (let s = 0; s < 6; s++) for (let c = 0; c < 2; c++) {
