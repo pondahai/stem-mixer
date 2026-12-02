@@ -33,6 +33,11 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-of
 .bar{height:8px;background:#000;border-radius:99px;overflow:hidden;margin-top:10px}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amb2),var(--amb));transition:width .2s}
 .opts{margin-top:14px;font-size:14px;color:var(--dim)}
+.model{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:14px;padding:8px 12px;border-radius:10px;background:var(--strip)}
+.model i{width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none}
+.model.ok i{background:#4caf50}.model.no i{background:var(--amb)}
+.adv{margin-top:10px;font-size:13px;color:var(--dim)}.adv summary{cursor:pointer;min-height:28px}.adv p{margin:6px 0}
+.adv button{min-height:36px;padding:6px 14px;font-size:14px}
 .opts label{display:inline-flex;gap:6px;align-items:center;margin-right:16px}
 #mixer{display:none;margin-top:18px}
 .title{font-weight:600;font-size:18px;text-align:center;margin-bottom:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -77,15 +82,19 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-of
   <div class="row" style="margin-top:14px">
     <button class="pri" id="go" disabled>開始拆軌</button>
     <button id="stop" disabled>停止</button>
-    <button id="localModel" title="已經下載過模型檔，可從電腦直接載入">從電腦載入模型檔</button>
-    <input type="file" id="modelFile" accept=".onnx" hidden>
   </div>
+  <div class="model" id="modelState"><i></i><span>正在檢查 AI 模型 …</span></div>
   <div class="opts">
     <label><input type="checkbox" id="useGpu" checked> 嘗試用 GPU 加速（WebGPU）</label>
     <span id="envInfo"></span>
   </div>
   <div class="bar"><i id="prog"></i></div>
-  <div class="status" id="status">請先選擇一首歌。第一次使用會下載 AI 模型（約 55 MB），之後會留在瀏覽器裡。</div>
+  <div class="status" id="status">請先選擇一首歌。</div>
+  <details class="adv"><summary>進階：網路不方便時</summary>
+    <p>如果你手上已經有模型檔 <code>demucs_htdemucs_6s_s78_fp16w_ca.onnx</code>，可以直接從電腦載入，不必從網路下載。一般使用不需要這個。</p>
+    <button id="localModel">從電腦載入模型檔</button>
+    <input type="file" id="modelFile" accept=".onnx" hidden>
+  </details>
 </section>
 
 <section class="card" id="mixer">
@@ -156,11 +165,22 @@ async function loadSong(f) {
 }
 
 /* ---------- 模型 ---------- */
+function showModel(ok, text) {
+  const m = $("modelState"); m.className = "model " + (ok ? "ok" : "no"); m.querySelector("span").textContent = text;
+}
+async function checkModel() {
+  try {
+    const hit = await (await caches.open(CACHE)).match(MODEL_URL);
+    if (hit) { const n = +hit.headers.get("content-length") || (await hit.clone().blob()).size; showModel(true, `AI 模型已下載（${fmtMB(n)}），可以直接拆軌。`); return; }
+  } catch (e) {}
+  showModel(false, "AI 模型尚未下載：第一次拆軌時會自動下載約 55 MB，之後就不用再下載。");
+}
+checkModel();
 $("localModel").onclick = () => $("modelFile").click();
 $("modelFile").onchange = async () => {
   const f = $("modelFile").files[0]; if (!f) return;
   modelBytes = new Uint8Array(await f.arrayBuffer()); dropWorker();
-  setStatus(`已從電腦載入模型檔 ${f.name}（${fmtMB(f.size)}）。`);
+  setStatus(`已從電腦載入模型檔 ${f.name}（${fmtMB(f.size)}）。`); showModel(true, `使用電腦上的模型檔（${fmtMB(f.size)}），這次不必下載。`);
 };
 
 async function getModel() {
@@ -179,7 +199,8 @@ async function getModel() {
     setStatus(`下載模型 ${fmtMB(got)}${total ? " / " + fmtMB(total) : ""}`); if (total) setProg(got / total);
   }
   const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
-  try { if (cache) await cache.put(MODEL_URL, new Response(buf, { headers: { "content-type": "application/octet-stream" } })); } catch (e) { console.warn("快取模型失敗", e); }
+  try { if (cache) await cache.put(MODEL_URL, new Response(buf, { headers: { "content-type": "application/octet-stream", "content-length": String(got) } })); } catch (e) { console.warn("快取模型失敗", e); }
+  showModel(true, `AI 模型已下載（${fmtMB(got)}），之後不用再下載。`);
   return modelBytes = buf;
 }
 
