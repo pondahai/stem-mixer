@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>六軌拆軌混音台</title>
+<script src="coi-serviceworker.min.js"></script>
+<style>
+/*
+VOICE  : 錄音室器材，安靜、精準
+IDEA   : 手機混音 App 的推桿台
+PICTURE: 六條推桿與整首歌的波形
+COLOUR : 深炭灰底、琥珀色推桿與播放鍵
+TYPE   : 系統字型，數字用等寬
+*/
+:root{--bg:#141416;--panel:#1f1f23;--strip:#2a2a2f;--line:#3a3a40;--ink:#ececef;--dim:#9a9aa3;--amb:#f5b84a;--amb2:#c98a1c;--red:#e5484d}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI","Microsoft JhengHei","PingFang TC",sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:26px;line-height:1.1;margin:4px 0 4px}
+.sub{color:var(--dim);font-size:14px;margin:0 0 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+#drop{border:2px dashed var(--line);border-radius:14px;padding:28px 16px;text-align:center;cursor:pointer;transition:border-color .2s}
+#drop.over,#drop:hover{border-color:var(--amb)}
+#drop b{display:block;font-size:18px;margin-bottom:4px}
+#drop span{color:var(--dim);font-size:14px}
+button,.btn{font:inherit;color:var(--ink);background:var(--strip);border:1px solid var(--line);border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer}
+button:hover{border-color:var(--dim)}button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.pri{background:var(--amb);color:#1a1205;border-color:var(--amb);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.status{font-size:14px;color:var(--dim);margin-top:12px;min-height:21px;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:#000;border-radius:99px;overflow:hidden;margin-top:10px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amb2),var(--amb));transition:width .2s}
+.opts{margin-top:14px;font-size:14px;color:var(--dim)}
+.opts label{display:inline-flex;gap:6px;align-items:center;margin-right:16px}
+#mixer{display:none;margin-top:18px}
+.title{font-weight:600;font-size:18px;text-align:center;margin-bottom:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wave{position:relative;height:110px;background:#0c0c0e;border-radius:12px;cursor:pointer;touch-action:none}
+.wave canvas{position:absolute;inset:0;width:100%;height:100%}
+.times{display:flex;justify-content:space-between;font-size:13px;color:var(--dim);margin:6px 2px 12px;font-family:ui-monospace,Consolas,monospace}
+.transport{display:flex;justify-content:center;gap:12px;align-items:center;margin-bottom:16px}
+#play{width:120px;font-size:18px}
+.strips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.strip{background:var(--strip);border-radius:16px;padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.strip .nm{font-size:13px;font-weight:600}
+.fwrap{position:relative;height:200px;display:flex;justify-content:center;gap:6px}
+.fader{writing-mode:vertical-lr;direction:rtl;width:36px;height:200px;margin:0;accent-color:var(--amb);cursor:pointer}
+.meter{width:6px;height:200px;background:#0c0c0e;border-radius:3px;position:relative;overflow:hidden}
+.meter i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,#4caf50 0%,var(--amb) 75%,var(--red) 100%);background-size:100% 200px;background-position:bottom}
+.db{font-size:12px;color:var(--dim);font-family:ui-monospace,Consolas,monospace;white-space:nowrap}
+.ms{display:flex;gap:6px}
+.ms button{min-height:36px;width:36px;padding:0;border-radius:10px;font-size:13px;font-weight:700}
+.ms .m.on{background:var(--red);border-color:var(--red);color:#fff}
+.ms .s.on{background:var(--amb);border-color:var(--amb);color:#1a1205}
+.strip.off .fader,.strip.off .meter{opacity:.35}
+.dl{font-size:12px;color:var(--dim);background:none;border:0;min-height:28px;padding:2px 6px;text-decoration:underline}
+.master{display:flex;align-items:center;gap:12px;margin-top:14px;background:var(--strip);border-radius:999px;padding:6px 18px}
+.master input{flex:1;accent-color:var(--amb)}
+.foot{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.note{font-size:13px;color:var(--dim);margin-top:22px;line-height:1.6}
+.note a{color:var(--amb)}
+@media(max-width:640px){.strips{grid-template-columns:repeat(3,minmax(0,1fr))}.fwrap,.fader,.meter{height:150px}.meter i{background-size:100% 150px}}
+</style>
+</head>
+<body>
+<main>
+<h1>六軌拆軌混音台</h1>
+<p class="sub">把一首歌拖進來，AI 會在你的瀏覽器裡拆成人聲、吉他、貝斯、鼓、鋼琴和其他六軌。音檔不會上傳到任何地方。</p>
+
+<section class="card" id="setup">
+  <div id="drop" tabindex="0" role="button">
+    <b>拖曳音檔到這裡，或點一下選擇</b>
+    <span>支援 MP3、WAV、M4A、FLAC 等瀏覽器能播放的格式</span>
+    <input type="file" id="file" accept="audio/*" hidden>
+  </div>
+  <div class="row" style="margin-top:14px">
+    <button class="pri" id="go" disabled>開始拆軌</button>
+    <button id="stop" disabled>停止</button>
+    <button id="localModel" title="已經下載過模型檔，可從電腦直接載入">從電腦載入模型檔</button>
+    <input type="file" id="modelFile" accept=".onnx" hidden>
+  </div>
+  <div class="opts">
+    <label><input type="checkbox" id="useGpu" checked> 嘗試用 GPU 加速（WebGPU）</label>
+    <span id="envInfo"></span>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="status" id="status">請先選擇一首歌。第一次使用會下載 AI 模型（約數十 MB），之後會留在瀏覽器裡。</div>
+</section>
+
+<section class="card" id="mixer">
+  <div class="title" id="songTitle"></div>
+  <div class="wave" id="wave"><canvas id="cv"></canvas></div>
+  <div class="times"><span id="tNow">0:00</span><span id="tAll">0:00</span></div>
+  <div class="transport">
+    <button id="back" title="回到開頭">⏮</button>
+    <button class="pri" id="play">▶ 播放</button>
+    <button id="reset" title="推桿全部歸位">推桿歸位</button>
+  </div>
+  <div class="strips" id="strips"></div>
+  <div class="master"><span>主音量</span><input type="range" id="master" min="0" max="1.5" step="0.01" value="1"><span class="db" id="masterDb">0.0 dB</span></div>
+  <div class="foot">
+    <button id="exportMix">匯出目前混音（WAV）</button>
+    <button id="another">換一首歌</button>
+  </div>
+</section>
+
+<p class="note">拆軌模型：Meta 開源的 HT-Demucs 6 軌版（htdemucs_6s），使用 <a href="https://huggingface.co/StemSplitio/htdemucs-6s-onnx">StemSplitio 轉好的 ONNX 檔</a>，透過 onnxruntime-web 在瀏覽器執行。官方說明鋼琴軌仍有不少串音，屬於實驗性質。快捷鍵：空白鍵播放／暫停。</p>
+</main>
+
+<script type="module">
+{
+const MODEL_URL = "https://huggingface.co/StemSplitio/htdemucs-6s-onnx/resolve/main/htdemucs_6s_fp16weights.onnx";
+const CACHE = "stem-mixer-models-v1";
+const SR = 44100, N = Math.round(7.8 * SR), OVER = Math.floor(N / 4), STRIDE = N - OVER;
+const MODEL_ORDER = ["drums", "bass", "other", "vocals", "guitar", "piano"];
+const SHOW = [
+  { id: "vocals", nm: "人聲 Vocal" }, { id: "guitar", nm: "吉他 Guitar" }, { id: "bass", nm: "貝斯 Bass" },
+  { id: "drums", nm: "鼓 Drum" }, { id: "piano", nm: "鋼琴 Piano" }, { id: "other", nm: "其他 Other" }
+];
+const $ = id => document.getElementById(id);
+const el = { drop: $("drop"), file: $("file"), go: $("go"), stop: $("stop"), status: $("status"), prog: $("prog"),
+  useGpu: $("useGpu"), env: $("envInfo"), mixer: $("mixer"), setup: $("setup") };
+
+const threads = self.crossOriginIsolated ? Math.max(1, Math.min(navigator.hardwareConcurrency || 4, 8)) : 1;
+if (!navigator.gpu) { el.useGpu.checked = false; el.useGpu.disabled = true; }
+el.env.textContent = `CPU 執行緒：${threads}${self.crossOriginIsolated ? "" : "（多執行緒未啟用）"}｜WebGPU：${navigator.gpu ? "可用" : "不支援"}`;
+
+let ctx = null, srcFile = null, mixBuf = null, modelBytes = null, worker = null, sessionKind = "", cancel = false;
+
+function setStatus(t) { el.status.textContent = t; }
+function setProg(f) { el.prog.style.width = (Math.max(0, Math.min(1, f)) * 100).toFixed(1) + "%"; }
+function fmtT(s) { s = Math.max(0, s); const m = Math.floor(s / 60), x = Math.floor(s % 60); return m + ":" + String(x).padStart(2, "0"); }
+function fmtMB(b) { return (b / 1048576).toFixed(1) + " MB"; }
+function getCtx() { if (!ctx) ctx = new AudioContext({ sampleRate: SR }); return ctx; }
+
+/* ---------- 選檔 ---------- */
+el.drop.onclick = () => el.file.click();
+el.drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.file.click(); } };
+el.drop.ondragover = e => { e.preventDefault(); el.drop.classList.add("over"); };
+el.drop.ondragleave = () => el.drop.classList.remove("over");
+el.drop.ondrop = e => { e.preventDefault(); el.drop.classList.remove("over"); if (e.dataTransfer.files[0]) loadSong(e.dataTransfer.files[0]); };
+el.file.onchange = () => { if (el.file.files[0]) loadSong(el.file.files[0]); };
+
+async function loadSong(f) {
+  try {
+    setStatus(`正在解碼 ${f.name} …`); setProg(0);
+    const ab = await f.arrayBuffer();
+    mixBuf = await getCtx().decodeAudioData(ab);
+    srcFile = f;
+    const mins = mixBuf.duration / 60;
+    setStatus(`已載入「${f.name}」，長度 ${fmtT(mixBuf.duration)}。按「開始拆軌」。` + (mins > 7 ? "（歌曲很長，可能會用掉不少記憶體）" : ""));
+    el.go.disabled = false;
+  } catch (e) { console.error(e); setStatus("這個檔案無法解碼，請換一個格式試試。"); }
+}
+
+/* ---------- 模型 ---------- */
+$("localModel").onclick = () => $("modelFile").click();
+$("modelFile").onchange = async () => {
+  const f = $("modelFile").files[0]; if (!f) return;
+  modelBytes = new Uint8Array(await f.arrayBuffer()); dropWorker();
+  setStatus(`已從電腦載入模型檔 ${f.name}（${fmtMB(f.size)}）。`);
+};
+
+async function getModel() {
+  if (modelBytes) return modelBytes;
+  let cache = null;
+  try { cache = await caches.open(CACHE); const hit = await cache.match(MODEL_URL); if (hit) { setStatus("從瀏覽器快取載入模型 …"); return modelBytes = new Uint8Array(await hit.arrayBuffer()); } } catch (e) { cache = null; }
+  setStatus("第一次使用，正在下載 AI 模型 …");
+  const res = await fetch(MODEL_URL, { mode: "cors" });
+  if (!res.ok) throw new Error("模型下載失敗（HTTP " + res.status + "）");
+  const total = +res.headers.get("content-length") || 0;
+  const reader = res.body.getReader(); const parts = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    if (cancel) throw new Error("已取消");
+    setStatus(`下載模型 ${fmtMB(got)}${total ? " / " + fmtMB(total) : ""}`); if (total) setProg(got / total);
+  }
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  try { if (cache) await cache.put(MODEL_URL, new Response(buf, { headers: { "content-type": "application/octet-stream" } })); } catch (e) { console.warn("快取模型失敗", e); }
+  return modelBytes = buf;
+}
+
+function dropWorker() { if (worker) worker.terminate(); worker = null; sessionKind = ""; }
+function ask(msg, transfer) {
+  return new Promise((ok, bad) => {
+    worker.onmessage = e => e.data.type === "error" ? bad(new Error(e.data.message)) : ok(e.data);
+    worker.onerror = e => bad(new Error(e.message || "背景程式錯誤"));
+    worker.postMessage(msg, transfer || []);
+  });
+}
+async function makeSession(kind) {
+  const bytes = await getModel();
+  dropWorker();
+  setStatus(kind === "webgpu" ? "正在用 GPU 準備模型 …" : "正在用 CPU 準備模型 …");
+  worker = new Worker(new URL("./worker.js", location.href), { type: "module" });
+  try { await ask({ type: "init", bytes, kind, threads }); }
+  catch (e) { dropWorker(); throw e; }
+  sessionKind = kind;
+}
+
+/* ---------- 拆軌 ---------- */
+el.stop.onclick = () => { cancel = true; setStatus("正在停止 …"); };
+el.go.onclick = async () => {
+  if (!mixBuf) return;
+  cancel = false; el.go.disabled = true; el.stop.disabled = false; el.drop.style.pointerEvents = "none";
+  try {
+    const want = el.useGpu.checked ? "webgpu" : "wasm";
+    if (!worker || sessionKind !== want) {
+      try { await makeSession(want); }
+      catch (e) { if (want !== "webgpu") throw e; console.warn("WebGPU 失敗，改用 CPU", e); await makeSession("wasm"); }
+    }
+    let stems;
+    try { stems = await separate(); }
+    catch (e) {
+      if (sessionKind !== "webgpu" || cancel) throw e;
+      console.warn("GPU 推論失敗，改用 CPU", e); setStatus("GPU 執行失敗，改用 CPU 重新開始 …");
+      await makeSession("wasm"); stems = await separate();
+    }
+    openMixer(stems);
+  } catch (e) {
+    console.error(e); setStatus(cancel ? "已停止。" : "發生錯誤：" + (e.message || e)); setProg(0);
+  } finally { el.go.disabled = !mixBuf; el.stop.disabled = true; el.drop.style.pointerEvents = ""; }
+};
+
+function makeWindow() {
+  const w = new Float32Array(N).fill(1);
+  for (let i = 0; i < OVER; i++) { const v = (i + 1) / (OVER + 1); w[i] = v; w[N - 1 - i] = v; }
+  return w;
+}
+
+async function separate() {
+  const L = mixBuf.getChannelData(0), R = mixBuf.numberOfChannels > 1 ? mixBuf.getChannelData(1) : L;
+  const total = L.length, chunks = Math.max(1, Math.ceil((total - OVER) / STRIDE));
+  const out = {}; for (const id of MODEL_ORDER) out[id] = getCtx().createBuffer(2, total, SR);
+  const outCh = MODEL_ORDER.map(id => [out[id].getChannelData(0), out[id].getChannelData(1)]);
+  const weight = new Float32Array(total), win = makeWindow(); let x = new Float32Array(2 * N);
+  const t0 = performance.now(); let checked = false;
+  for (let i = 0; i < chunks; i++) {
+    if (cancel) throw new Error("已取消");
+    const start = i * STRIDE, end = Math.min(start + N, total), len = end - start;
+    x.fill(0); x.set(L.subarray(start, end), 0); x.set(R.subarray(start, end), N);
+    const res = await ask({ type: "run", x, dims: [1, 2, N] }, [x.buffer]);
+    const y = res.y; x = res.x;
+    if (!checked) { checked = true; for (let k = 0; k < y.length; k += 997) if (!Number.isFinite(y[k])) throw new Error("模型輸出異常"); }
+    for (let s = 0; s < 6; s++) for (let c = 0; c < 2; c++) {
+      const dst = outCh[s][c], off = (s * 2 + c) * N;
+      for (let k = 0; k < len; k++) dst[start + k] += y[off + k] * win[k];
+    }
+    for (let k = 0; k < len; k++) weight[start + k] += win[k];
+    const done = i + 1, el2 = (performance.now() - t0) / 1000, eta = el2 / done * (chunks - done);
+    setProg(done / chunks);
+    setStatus(`拆軌中（${sessionKind === "webgpu" ? "GPU" : "CPU"}）：第 ${done} / ${chunks} 段，已花 ${fmtT(el2)}，預估還要 ${fmtT(eta)}`);
+    await new Promise(r => setTimeout(r, 0));
+  }
+  for (const pair of outCh) for (const ch of pair) for (let k = 0; k < total; k++) ch[k] /= Math.max(weight[k], 1e-6);
+  setStatus(`拆軌完成，共花 ${fmtT((performance.now() - t0) / 1000)}。`);
+  return out;
+}
+
+/* ---------- 混音台 ---------- */
+let tracks = [], master = null, playing = false, startAt = 0, offset = 0, dur = 0, sources = [], peaks = null, raf = 0;
+
+function openMixer(stems) {
+  stopPlay(); offset = 0;
+  const c = getCtx();
+  if (!master) { master = c.createGain(); master.connect(c.destination); }
+  tracks.forEach(t => t.gain.disconnect());
+  tracks = SHOW.map(s => {
+    const gain = c.createGain(), an = c.createAnalyser(); an.fftSize = 1024;
+    gain.connect(an); an.connect(master);
+    return { ...s, buf: stems[s.id], gain, an, vol: 1, mute: false, solo: false, data: new Float32Array(1024) };
+  });
+  dur = mixBuf.duration;
+  $("songTitle").textContent = srcFile ? srcFile.name.replace(/\.[^.]+$/, "") : "";
+  $("tAll").textContent = fmtT(dur);
+  $("strips").innerHTML = tracks.map((t, i) => `
+    <div class="strip" id="st${i}">
+      <div class="nm">${t.nm}</div>
+      <div class="fwrap"><input class="fader" type="range" min="0" max="1.5" step="0.01" value="1" data-i="${i}" aria-label="${t.nm} 音量"><div class="meter"><i id="mt${i}"></i></div></div>
+      <div class="db" id="db${i}">0.0 dB</div>
+      <div class="ms"><button class="m" data-i="${i}" title="靜音">M</button><button class="s" data-i="${i}" title="獨奏">S</button></div>
+      <button class="dl" data-i="${i}">下載</button>
+    </div>`).join("");
+  window.__tracks = tracks;
+  computePeaks(); drawWave();
+  el.setup.style.display = "none"; el.mixer.style.display = "block";
+  applyGains();
+}
+
+$("strips").addEventListener("input", e => {
+  if (!e.target.classList.contains("fader")) return;
+  const i = +e.target.dataset.i; tracks[i].vol = +e.target.value; $("db" + i).textContent = dbText(tracks[i].vol); applyGains();
+});
+$("strips").addEventListener("dblclick", e => {
+  if (!e.target.classList.contains("fader")) return;
+  const i = +e.target.dataset.i; e.target.value = 1; tracks[i].vol = 1; $("db" + i).textContent = dbText(1); applyGains();
+});
+$("strips").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const i = +b.dataset.i, t = tracks[i];
+  if (b.classList.contains("m")) { t.mute = !t.mute; b.classList.toggle("on", t.mute); applyGains(); }
+  else if (b.classList.contains("s")) { t.solo = !t.solo; b.classList.toggle("on", t.solo); applyGains(); }
+  else if (b.classList.contains("dl")) downloadWav(t.buf, `${$("songTitle").textContent}-${t.id}.wav`);
+});
+$("master").oninput = e => { const v = +e.target.value; $("masterDb").textContent = dbText(v); if (master) master.gain.setTargetAtTime(v, getCtx().currentTime, 0.02); };
+$("reset").onclick = () => {
+  tracks.forEach((t, i) => { t.vol = 1; t.mute = t.solo = false; $("db" + i).textContent = dbText(1); });
+  document.querySelectorAll(".fader").forEach(f => f.value = 1);
+  document.querySelectorAll(".ms button").forEach(b => b.classList.remove("on")); applyGains();
+};
+$("another").onclick = () => { stopPlay(); el.mixer.style.display = "none"; el.setup.style.display = "block"; setProg(0); setStatus("請選擇下一首歌。"); };
+
+function dbText(v) { return v <= 0.001 ? "-∞ dB" : (20 * Math.log10(v) >= 0 ? "+" : "") + (20 * Math.log10(v)).toFixed(1) + " dB"; }
+function effVol(t) { const anySolo = tracks.some(x => x.solo); return t.mute || (anySolo && !t.solo) ? 0 : t.vol; }
+function applyGains() {
+  const now = getCtx().currentTime;
+  tracks.forEach((t, i) => { const v = effVol(t); t.gain.gain.setTargetAtTime(v, now, 0.02); $("st" + i).classList.toggle("off", v === 0); });
+}
+
+function pos() { return playing ? Math.min(dur, getCtx().currentTime - startAt) : offset; }
+function startPlay() {
+  const c = getCtx(); c.resume();
+  if (offset >= dur - 0.05) offset = 0;
+  const when = c.currentTime + 0.06;
+  sources = tracks.map(t => { const s = c.createBufferSource(); s.buffer = t.buf; s.connect(t.gain); s.start(when, offset); return s; });
+  sources[0].onended = () => { if (playing && pos() >= dur - 0.1) { stopPlay(); offset = 0; drawWave(); } };
+  startAt = when - offset; playing = true; $("play").textContent = "❚❚ 暫停"; loop();
+}
+function stopPlay() {
+  if (playing) offset = pos();
+  sources.forEach(s => { s.onended = null; try { s.stop(); } catch (e) {} }); sources = [];
+  playing = false; $("play").textContent = "▶ 播放"; cancelAnimationFrame(raf);
+  tracks.forEach((t, i) => { const m = $("mt" + i); if (m) m.style.height = "0"; });
+}
+function seek(t) { const was = playing; stopPlay(); offset = Math.max(0, Math.min(dur, t)); if (was) startPlay(); drawWave(); }
+$("play").onclick = () => playing ? stopPlay() : startPlay();
+$("back").onclick = () => seek(0);
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && el.mixer.style.display === "block" && e.target.tagName !== "INPUT") { e.preventDefault(); playing ? stopPlay() : startPlay(); }
+});
+
+function loop() {
+  drawWave();
+  tracks.forEach((t, i) => {
+    t.an.getFloatTimeDomainData(t.data); let s = 0; for (let k = 0; k < t.data.length; k++) s += t.data[k] * t.data[k];
+    const db = 20 * Math.log10(Math.sqrt(s / t.data.length) + 1e-9), h = Math.max(0, Math.min(1, (db + 48) / 48));
+    $("mt" + i).style.height = (h * 100).toFixed(1) + "%";
+  });
+  if (playing) raf = requestAnimationFrame(loop);
+}
+
+/* ---------- 波形 ---------- */
+const cv = $("cv"), wave = $("wave");
+function computePeaks() {
+  const L = mixBuf.getChannelData(0), R = mixBuf.numberOfChannels > 1 ? mixBuf.getChannelData(1) : L;
+  const B = 1600, step = Math.floor(L.length / B) || 1; peaks = new Float32Array(B);
+  for (let b = 0; b < B; b++) { let m = 0; const e = Math.min(L.length, (b + 1) * step); for (let k = b * step; k < e; k += 4) { const v = Math.abs(L[k] + R[k]) * 0.5; if (v > m) m = v; } peaks[b] = m; }
+  let mx = 0; for (const p of peaks) mx = Math.max(mx, p); if (mx > 0) for (let b = 0; b < B; b++) peaks[b] /= mx;
+}
+function drawWave() {
+  if (!peaks) return;
+  const W = wave.clientWidth, H = wave.clientHeight, dpr = devicePixelRatio || 1;
+  if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const p = dur ? pos() / dur : 0, bars = Math.max(1, Math.floor(W / 3));
+  for (let x = 0; x < bars; x++) {
+    const v = peaks[Math.floor(x / bars * peaks.length)], h = Math.max(1, v * (H - 12));
+    g.fillStyle = x / bars < p ? "#f5b84a" : "#d8d8de"; g.globalAlpha = x / bars < p ? 1 : 0.75;
+    g.fillRect(x * 3, (H - h) / 2, 2, h);
+  }
+  g.globalAlpha = 1; g.fillStyle = "#fff"; g.fillRect(Math.round(p * W) - 1, 0, 2, H);
+  $("tNow").textContent = fmtT(pos());
+}
+new ResizeObserver(() => drawWave()).observe(wave);
+let dragging = false;
+function seekFromEvent(e) { const r = wave.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur); }
+wave.addEventListener("pointerdown", e => { dragging = true; wave.setPointerCapture(e.pointerId); seekFromEvent(e); });
+wave.addEventListener("pointermove", e => { if (dragging) { const r = wave.getBoundingClientRect(); offset = Math.max(0, Math.min(dur, (e.clientX - r.left) / r.width * dur)); if (!playing) drawWave(); } });
+wave.addEventListener("pointerup", e => { if (dragging) { dragging = false; seekFromEvent(e); } });
+
+/* ---------- 匯出 ---------- */
+function downloadWav(buf, name) {
+  const n = buf.length, L = buf.getChannelData(0), R = buf.getChannelData(1), ab = new ArrayBuffer(44 + n * 4), v = new DataView(ab);
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); v.setUint32(4, 36 + n * 4, true); ws(8, "WAVE"); ws(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true);
+  v.setUint32(24, buf.sampleRate, true); v.setUint32(28, buf.sampleRate * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); ws(36, "data"); v.setUint32(40, n * 4, true);
+  let o = 44; for (let i = 0; i < n; i++) { for (const ch of [L, R]) { const s = Math.max(-1, Math.min(1, ch[i])); v.setInt16(o, s < 0 ? s * 32768 : s * 32767, true); o += 2; } }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([ab], { type: "audio/wav" })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+$("exportMix").onclick = async () => {
+  const b = $("exportMix"); b.disabled = true; b.textContent = "匯出中 …";
+  try {
+    const n = tracks[0].buf.length, off = new OfflineAudioContext(2, n, SR), m = off.createGain(); m.gain.value = +$("master").value; m.connect(off.destination);
+    tracks.forEach(t => { const s = off.createBufferSource(), g = off.createGain(); s.buffer = t.buf; g.gain.value = effVol(t); s.connect(g); g.connect(m); s.start(); });
+    downloadWav(await off.startRendering(), `${$("songTitle").textContent}-mix.wav`);
+  } catch (e) { console.error(e); } finally { b.disabled = false; b.textContent = "匯出目前混音（WAV）"; }
+};
+}
+</script>
+</body>
+</html>
