@@ -4,9 +4,13 @@
 
 👉 線上使用：https://pondahai.github.io/stem-mixer/
 
+![六軌拆軌混音台畫面：波形、播放鍵與六條推桿](docs/mixer.png)
+
 ## 緣起
 
 看到一個手機混音 App 的畫面：一首已經混好的歌，被拆成 Vocal、Guitar、Bass、Drum、Piano、Other 六條推桿，每一軌都能單獨調音量、靜音或獨奏。好奇這種 App 做起來難不難，是不是一定要用 AI。
+
+<img src="docs/inspiration.jpg" alt="啟發這個專案的手機混音 App 畫面" width="280">
 
 追下去才發現：
 
