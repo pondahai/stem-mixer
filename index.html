@@ -284,7 +284,7 @@ function openMixer(stems) {
       <div class="ms"><button class="m" data-i="${i}" title="靜音">M</button><button class="s" data-i="${i}" title="獨奏">S</button></div>
       <button class="dl" data-i="${i}">下載</button>
     </div>`).join("");
-  window.__tracks = tracks;
+  window.__tracks = tracks; window.__mix = mixBuf;
   computePeaks(); drawWave();
   el.setup.style.display = "none"; el.mixer.style.display = "block";
   applyGains();
